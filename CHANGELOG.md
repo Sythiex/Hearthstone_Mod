@@ -20,3 +20,21 @@
 - Cross-dimensional casts now check the destination before teleporting and cancels if it is unavailable
 - Casting now stops if the player dies or changes dimensions
 - Bumped minimum NeoForge version from 21.1.226 to 21.1.228
+
+## 2.1.0 - 2026-04-19
+
+- Rewrote the mod (again) for NeoForge and Fabric on Minecraft 1.21.1
+- Updated the Hearthstone recipe to use common item tags
+
+### Fabric
+
+- Added Mod Menu as an optional dependency to use the in-game config menu
+
+## 2.0.0 - 2026-04-17
+
+- Rewrote the mod for Minecraft 1.20.1
+- Added linking to charged respawn anchors
+- Added casting animations
+- Added Forge config menu
+- Added config options to disable respawn anchor linking or consume a charge when teleporting to an anchor
+- Added config options to disable cross-dimensional travel or blacklist dimensions

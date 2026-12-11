@@ -1,6 +1,6 @@
 ![Hearthstone Mod](docs/images/banner.png)
 
-A lightweight mod inspired by *World of Warcraft* that adds a craftable Hearthstone. Bind it to a bed (or a respawn anchor), channel for a few seconds, and teleport home from anywhere.
+A mod inspired by *World of Warcraft* that adds a craftable Hearthstone. Bind it to a bed (or a respawn anchor), channel for a few seconds, and teleport home from anywhere.
 
 ### How It Works
 

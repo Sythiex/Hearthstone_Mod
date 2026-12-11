@@ -22,7 +22,7 @@ public final class HearthstoneNeoForgeNetworking
      */
     public static void registerPayloads(RegisterPayloadHandlersEvent event)
     {
-        PayloadRegistrar registrar = event.registrar("1");
+        PayloadRegistrar registrar = event.registrar("2");
         registrar.playToClient(SyncHearthstoneCastingPayload.TYPE, SyncHearthstoneCastingPayload.STREAM_CODEC, HearthstoneNeoForgeNetworking::handleClientbound);
     }
 

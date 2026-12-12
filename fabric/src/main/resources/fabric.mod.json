@@ -29,6 +29,9 @@
   "mixins": [
     "hearthstonemod.fabric.mixins.json"
   ],
+  "breaks": {
+    "sable": "<2.0.4"
+  },
   "depends": {
     "fabricloader": ">=0.16.0",
     "minecraft": "~${minecraft_version}",

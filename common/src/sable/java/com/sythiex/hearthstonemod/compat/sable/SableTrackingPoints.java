@@ -1,4 +1,4 @@
-package com.sythiex.hearthstonemod.neoforge.compat.sable;
+package com.sythiex.hearthstonemod.compat.sable;
 
 import java.util.UUID;
 
@@ -21,7 +21,7 @@ final class SableTrackingPoints
 
     static UUID capture(ServerLevel level, BlockPos pos, ServerSubLevel subLevel)
     {
-        // Sable 2.0.5 cannot attach a first serialization pointer to a tracking point
+        // Sable cannot attach a first serialization pointer to a tracking point
         // after its never-saved sublevel has already unloaded. Establish that pointer
         // while the structure is still loaded; later Sable saves maintain it.
         if (subLevel.getLastSerializationPointer() == null)

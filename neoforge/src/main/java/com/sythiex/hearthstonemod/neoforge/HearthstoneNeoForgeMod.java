@@ -3,7 +3,6 @@ package com.sythiex.hearthstonemod.neoforge;
 import com.sythiex.hearthstonemod.HearthstoneCommon;
 import com.sythiex.hearthstonemod.HearthstoneConstants;
 import com.sythiex.hearthstonemod.neoforge.compat.HearthstoneCompatibility;
-import com.sythiex.hearthstonemod.neoforge.gametest.HearthstoneGameTestRegistration;
 
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -22,6 +21,5 @@ public final class HearthstoneNeoForgeMod
         modEventBus.addListener(HearthstoneNeoForgeNetworking::registerPayloads);
         modEventBus.addListener(HearthstoneCompatibility::setup);
         NeoForge.EVENT_BUS.register(new HearthstoneNeoForgeEvents());
-        if (Boolean.getBoolean("hearthstonemod.gametest")) modEventBus.addListener(HearthstoneGameTestRegistration::register);
     }
 }

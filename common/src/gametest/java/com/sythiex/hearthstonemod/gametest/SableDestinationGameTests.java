@@ -1,5 +1,6 @@
-package com.sythiex.hearthstonemod.neoforge.gametest;
+package com.sythiex.hearthstonemod.gametest;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 
@@ -14,7 +15,7 @@ import com.sythiex.hearthstonemod.content.HearthstoneHomeLink;
 import com.sythiex.hearthstonemod.content.HearthstoneItemData;
 import com.sythiex.hearthstonemod.content.HearthstoneLinkType;
 import com.sythiex.hearthstonemod.content.ItemHearthstone;
-import com.sythiex.hearthstonemod.neoforge.compat.sable.SableDestinationBridge;
+import com.sythiex.hearthstonemod.compat.sable.SableDestinationBridge;
 
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
@@ -29,9 +30,9 @@ import dev.ryanhcode.sable.sublevel.tracking_points.TrackingPoint;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
@@ -41,21 +42,16 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RespawnAnchorBlock;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.util.FakePlayer;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-
 
 /**
  * Actual Sable fixtures: no fake sublevel, transform, storage, or loading implementation.
  */
-@PrefixGameTestTemplate(false)
 public final class SableDestinationGameTests
 {
-    @GameTest(templateNamespace = "hearthstonemod_tests", template = "empty")
-    public void movedBedAndBrokenBedUseCurrentTransform(GameTestHelper helper)
+    static void movedBedAndBrokenBedUseCurrentTransform(GameTestHelper helper)
     {
         Fixture fixture = fixture(helper);
-        FakePlayer player = HearthstoneDestinationGameTests.player(helper.getLevel());
+        ServerPlayer player = HearthstoneDestinationGameTests.player(helper.getLevel());
         BlockPos respawn = helper.absolutePos(new BlockPos(1, 1, 1));
         player.setRespawnPosition(helper.getLevel().dimension(), respawn, 0, true, false);
         ItemStack stack = HearthstoneDestinationGameTests.stone(player, fixture.link());
@@ -87,11 +83,10 @@ public final class SableDestinationGameTests
         helper.succeed();
     }
 
-    @GameTest(templateNamespace = "hearthstonemod_tests", template = "empty")
-    public void legacyAndDeletedTargetsFailWithoutMutation(GameTestHelper helper)
+    static void legacyAndDeletedTargetsFailWithoutMutation(GameTestHelper helper)
     {
         Fixture fixture = fixture(helper);
-        FakePlayer player = HearthstoneDestinationGameTests.player(helper.getLevel());
+        ServerPlayer player = HearthstoneDestinationGameTests.player(helper.getLevel());
         HearthstoneHomeLink legacy = new HearthstoneHomeLink(fixture.home(), fixture.link().dimensionId(), HearthstoneLinkType.BED);
         try (HearthstoneDestinationResolution resolution = HearthstoneCommon.destinationBridge().prepare(player, legacy))
         {
@@ -107,11 +102,10 @@ public final class SableDestinationGameTests
         helper.succeed();
     }
 
-    @GameTest(templateNamespace = "hearthstonemod_tests", template = "empty")
-    public void copiedLinksRemainIndependentWhenRelinked(GameTestHelper helper)
+    static void copiedLinksRemainIndependentWhenRelinked(GameTestHelper helper)
     {
         Fixture fixture = fixture(helper);
-        FakePlayer player = HearthstoneDestinationGameTests.player(helper.getLevel());
+        ServerPlayer player = HearthstoneDestinationGameTests.player(helper.getLevel());
         ItemStack original = HearthstoneDestinationGameTests.stone(player, fixture.link());
         ItemStack copy = original.copy();
         try
@@ -127,8 +121,7 @@ public final class SableDestinationGameTests
         helper.succeed();
     }
 
-    @GameTest(templateNamespace = "hearthstonemod_tests", template = "empty", timeoutTicks = 150)
-    public void heldUnloadedSublevelLoadsBeforeBedValidation(GameTestHelper helper)
+    static void heldUnloadedSublevelLoadsBeforeBedValidation(GameTestHelper helper)
     {
         Fixture fixture = fixture(helper);
         fixture.subLevel().logicalPose().position().set(12000, 100, 12000);
@@ -136,7 +129,7 @@ public final class SableDestinationGameTests
         SubLevelHoldingChunkMap holding = fixture.container().getHoldingChunkMap();
         holding.moveToUnloaded(fixture.subLevel(), new ChunkPos(750, 750));
         helper.assertTrue(fixture.container().getSubLevel(fixture.id()) == null, "Fixture must start unloaded");
-        FakePlayer player = HearthstoneDestinationGameTests.player(helper.getLevel());
+        ServerPlayer player = HearthstoneDestinationGameTests.player(helper.getLevel());
         ItemStack stack = HearthstoneDestinationGameTests.stone(player, fixture.link());
         HearthstoneDestinationResolution resolution = ItemHearthstone.prepareCast(player, stack);
         Vec3 before = player.position();
@@ -155,12 +148,11 @@ public final class SableDestinationGameTests
         });
     }
 
-    @GameTest(templateNamespace = "hearthstonemod_tests", template = "empty")
-    public void anchorChargeChangesOnlyAfterSuccessfulArrival(GameTestHelper helper) throws Exception
+    static void anchorChargeChangesOnlyAfterSuccessfulArrival(GameTestHelper helper) throws IOException
     {
         Fixture fixture = fixture(helper);
         ServerLevel level = helper.getLevel();
-        FakePlayer player = HearthstoneDestinationGameTests.player(level);
+        ServerPlayer player = HearthstoneDestinationGameTests.player(level);
         HearthstoneConfigData previous = HearthstoneCommon.config();
         try
         {
@@ -185,8 +177,7 @@ public final class SableDestinationGameTests
         helper.succeed();
     }
 
-    @GameTest(templateNamespace = "hearthstonemod_tests", template = "empty", timeoutTicks = 150)
-    public void savedUnloadedSublevelResolvesFromDisk(GameTestHelper helper)
+    static void savedUnloadedSublevelResolvesFromDisk(GameTestHelper helper)
     {
         Fixture fixture = fixture(helper);
         fixture.subLevel().logicalPose().position().set(14000, 100, 14000);
@@ -203,7 +194,7 @@ public final class SableDestinationGameTests
         TrackingPoint point = SubLevelTrackingPointSavedData.getOrLoad(helper.getLevel()).getTrackingPoint(trackingId);
         helper.assertTrue(point.lastSavedSubLevelPointer() != null, "Sable must have updated the saved tracking pointer");
         ServerLevel source = helper.getLevel().getServer().getLevel(Level.NETHER);
-        FakePlayer player = HearthstoneDestinationGameTests.player(source);
+        ServerPlayer player = HearthstoneDestinationGameTests.player(source);
         ItemStack stack = HearthstoneDestinationGameTests.stone(player, fixture.link());
         try (HearthstoneDestinationResolution resolution = ItemHearthstone.prepareCast(player, stack))
         {
@@ -213,15 +204,14 @@ public final class SableDestinationGameTests
             helper.assertTrue(ItemHearthstone.finishCast(player, stack, result.destination()), "Saved destination teleport succeeds");
             helper.assertTrue(player.serverLevel() == helper.getLevel(), "Arrival must enter the sublevel's dimension");
             helper.assertTrue(player.position().distanceToSqr(new Vec3(14000, 100, 14000)) < 100, "Disk recovery must preserve the transform");
-        } finally { player.connection.getConnection().channel().close(); remove(fixture); }
+        } finally { remove(fixture); }
         helper.succeed();
     }
 
-    @GameTest(templateNamespace = "hearthstonemod_tests", template = "empty")
-    public void obstructedBedUsesTransformedFallback(GameTestHelper helper)
+    static void obstructedBedUsesTransformedFallback(GameTestHelper helper)
     {
         Fixture fixture = fixture(helper);
-        FakePlayer player = HearthstoneDestinationGameTests.player(helper.getLevel());
+        ServerPlayer player = HearthstoneDestinationGameTests.player(helper.getLevel());
         ItemStack stack = HearthstoneDestinationGameTests.stone(player, fixture.link());
         try
         {
@@ -246,8 +236,7 @@ public final class SableDestinationGameTests
         helper.succeed();
     }
 
-    @GameTest(templateNamespace = "hearthstonemod_tests", template = "empty")
-    public void concurrentResolutionsReleaseOnlyTheirOwnTickets(GameTestHelper helper)
+    static void concurrentResolutionsReleaseOnlyTheirOwnTickets(GameTestHelper helper)
     {
         Fixture fixture = fixture(helper);
         int initialTickets = ticketCount(fixture);
@@ -271,15 +260,14 @@ public final class SableDestinationGameTests
         return fixture.container().collectForceLoadTickets().values().stream().mapToInt(tickets -> tickets.size()).sum();
     }
 
-    @GameTest(templateNamespace = "hearthstonemod_tests", template = "empty")
-    public void plotIdentityMismatchIsRejected(GameTestHelper helper)
+    static void plotIdentityMismatchIsRejected(GameTestHelper helper)
     {
         Fixture fixture = fixture(helper);
         UUID id = fixture.link().externalTarget().orElseThrow().trackingPointId();
         var data = SubLevelTrackingPointSavedData.getOrLoad(helper.getLevel());
         TrackingPoint point = data.getTrackingPoint(id);
         data.setTrackingPoint(id, new TrackingPoint(true, UUID.randomUUID(), point.lastSavedSubLevelPointer(), point.point(), point.globalPlaceholderPosition()));
-        FakePlayer player = HearthstoneDestinationGameTests.player(helper.getLevel());
+        ServerPlayer player = HearthstoneDestinationGameTests.player(helper.getLevel());
         try (HearthstoneDestinationResolution resolution = HearthstoneCommon.destinationBridge().prepare(player, fixture.link()))
         {
             helper.assertTrue(resolution.poll().status() == Status.UNAVAILABLE, "A different owner in the plot must never be accepted");

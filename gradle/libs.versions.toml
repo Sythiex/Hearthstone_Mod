@@ -1,8 +1,8 @@
 [versions]
 moddev = "2.0.141"
-fabricloom = "1.14.10"
-fabricloader = "0.16.7"
-fabricapi = "0.106.0+1.21.1"
+fabricloom = "1.16.3"
+fabricloader = "0.18.4"
+fabricapi = "0.116.8+1.21.1"
 modmenu = "11.0.4"
 
 [plugins]

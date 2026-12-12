@@ -1,4 +1,4 @@
-package com.sythiex.hearthstonemod.neoforge.gametest;
+package com.sythiex.hearthstonemod.gametest;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,7 +27,6 @@ import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.Connection;
@@ -42,18 +41,13 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.util.FakePlayer;
-import net.neoforged.fml.loading.FMLPaths;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Exercises shared persistence and cast lifecycle in a real registry and server level.
  */
-@PrefixGameTestTemplate(false)
 public final class HearthstoneDestinationGameTests
 {
-    @GameTest(templateNamespace = "hearthstonemod_tests", template = "empty")
-    public void legacyAndExternalLinksRoundTrip(GameTestHelper helper)
+    static void legacyAndExternalLinksRoundTrip(GameTestHelper helper)
     {
         HearthstoneHomeLink legacy = new HearthstoneHomeLink(BlockPos.ZERO, Level.OVERWORLD.location(), HearthstoneLinkType.BED);
         var encodedLegacy = HearthstoneHomeLink.CODEC.encodeStart(JsonOps.INSTANCE, legacy).getOrThrow();
@@ -72,10 +66,9 @@ public final class HearthstoneDestinationGameTests
         helper.succeed();
     }
 
-    @GameTest(templateNamespace = "hearthstonemod_tests", template = "empty")
-    public void missingProviderPreservesPlayerAndItem(GameTestHelper helper)
+    static void missingProviderPreservesPlayerAndItem(GameTestHelper helper)
     {
-        FakePlayer player = player(helper.getLevel());
+        ServerPlayer player = player(helper.getLevel());
         HearthstoneHomeLink link = new HearthstoneHomeLink(new BlockPos(25000000, 80, 25000000), helper.getLevel().dimension().location(),
                 HearthstoneLinkType.BED, Optional.of(new HearthstoneExternalTarget(HearthstoneConstants.id("missing"), UUID.randomUUID())));
         ItemStack stack = stone(player, link);
@@ -91,10 +84,9 @@ public final class HearthstoneDestinationGameTests
         helper.succeed();
     }
 
-    @GameTest(templateNamespace = "hearthstonemod_tests", template = "empty")
-    public void pendingTimeoutAndCancellationReleaseLeases(GameTestHelper helper)
+    static void pendingTimeoutAndCancellationReleaseLeases(GameTestHelper helper)
     {
-        FakePlayer player = player(helper.getLevel());
+        ServerPlayer player = player(helper.getLevel());
         HearthstoneHomeLink link = new HearthstoneHomeLink(helper.absolutePos(new BlockPos(2, 2, 2)), helper.getLevel().dimension().location(), HearthstoneLinkType.BED);
         ItemStack stack = stone(player, link);
         HearthstoneDestinationBridge original = HearthstoneCommon.destinationBridge();
@@ -134,11 +126,10 @@ public final class HearthstoneDestinationGameTests
         helper.succeed();
     }
 
-    @GameTest(templateNamespace = "hearthstonemod_tests", template = "empty")
-    public void simultaneousCastsOwnSeparateLeases(GameTestHelper helper)
+    static void simultaneousCastsOwnSeparateLeases(GameTestHelper helper)
     {
-        FakePlayer first = player(helper.getLevel());
-        FakePlayer second = player(helper.getLevel());
+        ServerPlayer first = player(helper.getLevel());
+        ServerPlayer second = player(helper.getLevel());
         HearthstoneHomeLink link = new HearthstoneHomeLink(helper.absolutePos(new BlockPos(2, 2, 2)), helper.getLevel().dimension().location(), HearthstoneLinkType.BED);
         stone(first, link);
         stone(second, link);
@@ -162,10 +153,9 @@ public final class HearthstoneDestinationGameTests
         helper.succeed();
     }
 
-    @GameTest(templateNamespace = "hearthstonemod_tests", template = "empty")
-    public void castingStopsInSourceDimensionAndRetainsArrivalLease(GameTestHelper helper)
+    static void castingStopsInSourceDimensionAndRetainsArrivalLease(GameTestHelper helper)
     {
-        FakePlayer player = player(helper.getLevel());
+        ServerPlayer player = player(helper.getLevel());
         ServerLevel destination = helper.getLevel().getServer().getLevel(Level.NETHER);
         BlockPos pos = new BlockPos(0, 100, 0);
         stone(player, new HearthstoneHomeLink(pos, destination.dimension().location(), HearthstoneLinkType.BED));
@@ -176,7 +166,7 @@ public final class HearthstoneDestinationGameTests
         List<Integer> closesAtStop = new ArrayList<>();
         try
         {
-            HearthstoneCommon.bootstrap(FMLPaths.CONFIGDIR.get(), (caster, casting) ->
+            HearthstoneCommon.bootstrap(HearthstoneCommon.configStore().path().getParent(), (caster, casting) ->
             {
                 if (caster == player && !casting)
                 {
@@ -198,16 +188,14 @@ public final class HearthstoneDestinationGameTests
         {
             HearthstoneCasting.clear(player);
             HearthstoneCommon.setDestinationBridge(original);
-            HearthstoneCommon.bootstrap(FMLPaths.CONFIGDIR.get(), originalNetwork);
-            player.connection.getConnection().channel().close();
+            HearthstoneCommon.bootstrap(HearthstoneCommon.configStore().path().getParent(), originalNetwork);
         }
         helper.succeed();
     }
 
-    @GameTest(templateNamespace = "hearthstonemod_tests", template = "empty")
-    public void crossDimensionDestinationIsPreparedBeforeMoving(GameTestHelper helper)
+    static void crossDimensionDestinationIsPreparedBeforeMoving(GameTestHelper helper)
     {
-        FakePlayer player = player(helper.getLevel());
+        ServerPlayer player = player(helper.getLevel());
         ServerLevel destination = helper.getLevel().getServer().getLevel(Level.NETHER);
         BlockPos pos = new BlockPos(0, 100, 0);
         ItemStack stack = stone(player, new HearthstoneHomeLink(pos, Level.NETHER.location(), HearthstoneLinkType.BED));
@@ -218,15 +206,15 @@ public final class HearthstoneDestinationGameTests
             helper.assertTrue(ItemHearthstone.finishCast(player, stack, result.destination()), "Commit must succeed");
             helper.assertTrue(player.serverLevel() == destination && player.position().distanceToSqr(Vec3.atBottomCenterOf(pos).add(0, 1, 0)) < 0.001,
                     "One commit must arrive at the final destination");
-        } finally { player.connection.getConnection().channel().close(); }
+        }
         helper.succeed();
     }
 
-    static FakePlayer player(ServerLevel level)
+    static ServerPlayer player(ServerLevel level)
     {
-        FakePlayer player = new FakePlayer(level, new GameProfile(UUID.randomUUID(), "HearthstoneTest"));
+        ServerPlayer player = GameTestPlatform.player(level, new GameProfile(UUID.randomUUID(), "HearthstoneTest"));
         Connection connection = new Connection(PacketFlow.SERVERBOUND);
-        new EmbeddedChannel(connection);
+        HearthstoneGameTests.track(new EmbeddedChannel(connection));
         // FakePlayer's default listener ignores teleports. Keep vanilla teleport bookkeeping,
         // replacing only outbound transport because this is a headless server test.
         player.connection = new ServerGamePacketListenerImpl(level.getServer(), connection, player,

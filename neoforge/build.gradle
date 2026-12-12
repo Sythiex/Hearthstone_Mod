@@ -3,6 +3,7 @@ plugins {
     id 'java-library'
 }
 
+def commonSources = rootProject.project(':common').sourceSets
 def legacyArchiveBaseName = rootProject.mod_name.replace(' ', '')
 def finalJarName = "${legacyArchiveBaseName}-${project.minecraft_version}-${project.mod_version}-NeoForge.jar"
 def finalSourcesJarName = "${legacyArchiveBaseName}-${project.minecraft_version}-${project.mod_version}-NeoForge-sources.jar"
@@ -18,9 +19,11 @@ java {
 
 sourceSets {
     main {
+        java.srcDir rootProject.file('common/src/sable/java')
+        java.srcDir rootProject.file('common/src/gametest/java')
+        resources.srcDir rootProject.file('common/src/gametest/resources')
         java.srcDir 'src/gametest/java'
         resources.srcDir 'src/generated/resources'
-        resources.srcDir 'src/gametest/resources'
     }
 }
 
@@ -29,17 +32,16 @@ configurations {
 }
 
 repositories {
-    maven { url = 'https://api.modrinth.com/maven'; content { includeGroup 'maven.modrinth' } }
     maven { url = 'https://maven.ryanhcode.dev/releases'; content { includeGroup 'dev.ryanhcode.sable-companion' } }
 }
 
 dependencies {
     compileOnly project(path: ':common', configuration: 'namedElements')
-    compileOnly files(project(':common').sourceSets.client.output)
-    compileOnly 'maven.modrinth:sable:U678xqle' // NeoForge 1.21.1, Sable 2.0.5
+    compileOnly files(commonSources.client.output)
+    compileOnly "maven.modrinth:sable:${rootProject.sableIds.neoforge}"
     compileOnly 'dev.ryanhcode.sable-companion:sable-companion-common-1.21.1:1.6.0'
     if (providers.gradleProperty('sableCompat').isPresent()) {
-        localRuntime 'maven.modrinth:sable:U678xqle'
+        localRuntime "maven.modrinth:sable:${rootProject.sableIds.neoforge}"
     }
 }
 
@@ -85,8 +87,8 @@ neoForge {
     mods {
         "${project.mod_id}" {
             sourceSet(sourceSets.main)
-            sourceSet(project(':common').sourceSets.main)
-            sourceSet(project(':common').sourceSets.client)
+            sourceSet(commonSources.main)
+            sourceSet(commonSources.client)
         }
     }
 }
@@ -103,9 +105,9 @@ tasks.named('jar', Jar).configure {
     dependsOn ':common:classes', ':common:clientClasses'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     archiveFileName = finalJarName
-    from project(':common').sourceSets.main.output
-    from project(':common').sourceSets.client.output
-    exclude 'com/sythiex/hearthstonemod/neoforge/gametest/**'
+    from commonSources.main.output
+    from commonSources.client.output
+    exclude 'com/sythiex/hearthstonemod/**/gametest/**'
     exclude 'data/hearthstonemod_tests/**'
 }
 
@@ -113,7 +115,8 @@ tasks.named('sourcesJar').configure {
     dependsOn ':common:classes', ':common:clientClasses'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     archiveFileName = finalSourcesJarName
-    from project(':common').sourceSets.main.allSource
-    from project(':common').sourceSets.client.allSource
-    exclude 'com/sythiex/hearthstonemod/neoforge/gametest/**'
+    from commonSources.main.allSource
+    from commonSources.client.allSource
+    exclude 'com/sythiex/hearthstonemod/**/gametest/**'
+    exclude 'data/hearthstonemod_tests/**'
 }

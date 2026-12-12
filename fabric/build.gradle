@@ -3,6 +3,7 @@ plugins {
     id 'java-library'
 }
 
+def commonSources = rootProject.project(':common').sourceSets
 def legacyArchiveBaseName = rootProject.mod_name.replace(' ', '')
 def finalJarName = "${legacyArchiveBaseName}-${project.minecraft_version}-${project.mod_version}-Fabric.jar"
 def finalSourcesJarName = "${legacyArchiveBaseName}-${project.minecraft_version}-${project.mod_version}-Fabric-sources.jar"
@@ -16,18 +17,55 @@ java {
     withSourcesJar()
 }
 
-loom {
-    splitEnvironmentSourceSets()
+def sableEnabled = providers.gradleProperty('sableCompat').isPresent()
 
+loom.splitEnvironmentSourceSets()
+// Loom excludes client-only Fabric API modules on dev servers, but Veil requires
+// them. This keeps them discoverable.
+if (sableEnabled) {
+    loom.splitModDependencies = false
+}
+
+sourceSets {
+    main.java.srcDir rootProject.file('common/src/sable/java')
+    gametest {
+        java.srcDir rootProject.file('common/src/gametest/java')
+        resources.srcDir rootProject.file('common/src/gametest/resources')
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+}
+
+loom {
     mods {
         "${project.mod_id}" {
             sourceSet sourceSets.main
             sourceSet sourceSets.client
-            sourceSet project(':common').sourceSets.main
-            sourceSet project(':common').sourceSets.client
+            sourceSet commonSources.main
+            sourceSet commonSources.client
+        }
+        hearthstonemod_tests {
+            sourceSet sourceSets.gametest
+        }
+    }
+
+    runs {
+        gameTestServer {
+            server()
+            source sourceSets.gametest
+            runDir 'build/run-gametest'
+            vmArg '-Dfabric-api.gametest'
+            vmArg "-Dhearthstonemod.restartTest=${providers.gradleProperty('restartTest').getOrElse('')}"
         }
     }
 }
+
+// Loom removes nested JAR declarations during remapping, so we need to
+// explicitly include Sable's bundled dependencies for development.
+def sable = "maven.modrinth:sable:${rootProject.sableIds.fabric}"
+def sableJar = configurations.detachedConfiguration(dependencies.create(sable)).singleFile
+def nestedJars = { jar -> zipTree(jar).matching { include 'META-INF/jars/*.jar' }.files }
+def bundled = nestedJars(sableJar)
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
@@ -37,12 +75,26 @@ dependencies {
     }
 
     implementation project(path: ':common', configuration: 'namedElements')
-    clientImplementation project(':common').sourceSets.client.output
+    clientImplementation commonSources.client.output
+
+    // javac needs ClientLevel to resolve Sable's overloaded getContainer(ServerLevel).
+    compileOnly loom.namedMinecraftJars
 
     modImplementation libs.fabricLoader
     modImplementation libs.fabricApi
     modCompileOnly libs.modmenu
     modLocalRuntime libs.modmenu
+
+    if (sableEnabled) {
+        modImplementation sable
+        modImplementation files(bundled)
+        // Rapier repeats several of Sable's top-level jars.
+        def libraries = bundled.collectMany { nestedJars(it) }.findAll { it.name !in bundled.name }
+        modLocalRuntime files(libraries)
+    } else {
+        modCompileOnly sable
+        modCompileOnly files(bundled.findAll { it.name.startsWith('sable-companion-') })
+    }
 }
 
 tasks.named('processResources', ProcessResources).configure {
@@ -56,15 +108,15 @@ tasks.named('processResources', ProcessResources).configure {
 tasks.named('jar', Jar).configure {
     dependsOn ':common:classes', ':common:clientClasses'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    from project(':common').sourceSets.main.output
-    from project(':common').sourceSets.client.output
+    from commonSources.main.output
+    from commonSources.client.output
 }
 
 tasks.named('sourcesJar').configure {
     dependsOn ':common:classes', ':common:clientClasses'
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    from project(':common').sourceSets.main.allSource
-    from project(':common').sourceSets.client.allSource
+    from commonSources.main.allSource
+    from commonSources.client.allSource
 }
 
 tasks.named('remapJar').configure {

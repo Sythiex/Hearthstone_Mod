@@ -1,5 +1,6 @@
-package com.sythiex.hearthstonemod.neoforge.gametest;
+package com.sythiex.hearthstonemod.gametest;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -13,20 +14,16 @@ import com.sythiex.hearthstonemod.content.ItemHearthstone;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
 import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason;
 import dev.ryanhcode.sable.sublevel.tracking_points.SubLevelTrackingPointSavedData;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Two-process test: seed shuts down normally; verify resolves the same saved reference after restart.
  */
-@PrefixGameTestTemplate(false)
 public final class SableRestartGameTests
 {
-    @GameTest(templateNamespace = "hearthstonemod_tests", template = "empty")
-    public void persistentDestinationAcrossServerRestart(GameTestHelper helper) throws Exception
+    static void persistentDestinationAcrossServerRestart(GameTestHelper helper) throws IOException
     {
         Path referenceFile = Path.of("hearthstone-restart.json");
         String stage = System.getProperty("hearthstonemod.restartTest");

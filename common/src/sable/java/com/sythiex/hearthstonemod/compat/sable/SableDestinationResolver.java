@@ -1,4 +1,4 @@
-package com.sythiex.hearthstonemod.neoforge.compat.sable;
+package com.sythiex.hearthstonemod.compat.sable;
 
 import java.util.HashSet;
 import java.util.Map;

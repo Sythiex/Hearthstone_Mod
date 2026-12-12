@@ -1,4 +1,4 @@
-package com.sythiex.hearthstonemod.neoforge.compat.sable;
+package com.sythiex.hearthstonemod.compat.sable;
 
 import java.util.Optional;
 import java.util.UUID;

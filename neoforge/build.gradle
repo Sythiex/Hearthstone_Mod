@@ -3,6 +3,8 @@ plugins {
     id 'java-library'
 }
 
+apply from: rootProject.file('gradle/gametests.gradle')
+
 def commonSources = rootProject.project(':common').sourceSets
 def legacyArchiveBaseName = rootProject.mod_name.replace(' ', '')
 def finalJarName = "${legacyArchiveBaseName}-${project.minecraft_version}-${project.mod_version}-NeoForge.jar"
@@ -67,7 +69,7 @@ neoForge {
 
         gameTestServer {
             type = 'gameTestServer'
-            gameDirectory = project.file('build/run-gametest')
+            gameDirectory = project.file(project.gameTestIdeDir)
             systemProperty 'neoforge.enabledGameTestNamespaces', 'hearthstonemod_tests'
             systemProperty 'hearthstonemod.gametest', 'true'
             systemProperty 'hearthstonemod.restartTest', providers.gradleProperty('restartTest').getOrElse('')
@@ -91,6 +93,10 @@ neoForge {
             sourceSet(commonSources.client)
         }
     }
+}
+
+tasks.named('runGameTestServer').configure {
+    gameDirectory.set(project.file(project.gameTestRunDir))
 }
 
 tasks.named('processResources', ProcessResources).configure {

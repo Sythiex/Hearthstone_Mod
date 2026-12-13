@@ -3,6 +3,8 @@ plugins {
     id 'java-library'
 }
 
+apply from: rootProject.file('gradle/gametests.gradle')
+
 def commonSources = rootProject.project(':common').sourceSets
 def legacyArchiveBaseName = rootProject.mod_name.replace(' ', '')
 def finalJarName = "${legacyArchiveBaseName}-${project.minecraft_version}-${project.mod_version}-Fabric.jar"
@@ -53,9 +55,15 @@ loom {
         gameTestServer {
             server()
             source sourceSets.gametest
-            runDir 'build/run-gametest'
+            runDir project.gameTestRunDir
+            ideConfigGenerated false
             vmArg '-Dfabric-api.gametest'
             vmArg "-Dhearthstonemod.restartTest=${providers.gradleProperty('restartTest').getOrElse('')}"
+        }
+        gameTestIde {
+            inherit gameTestServer
+            runDir project.gameTestIdeDir
+            ideConfigGenerated true
         }
     }
 }

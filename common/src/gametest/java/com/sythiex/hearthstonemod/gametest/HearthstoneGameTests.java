@@ -5,7 +5,6 @@ import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
 
-import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTestGenerator;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -18,7 +17,7 @@ import net.minecraft.server.level.ServerLevel;
 public final class HearthstoneGameTests
 {
     private static final String BATCH = "hearthstonemod";
-    private static final List<EmbeddedChannel> channels = new ArrayList<>();
+    private static final List<GameTestResources> active = new ArrayList<>();
 
     @GameTestGenerator
     public List<TestFunction> tests()
@@ -43,6 +42,7 @@ public final class HearthstoneGameTests
             tests.add(test("legacyAndDeletedTargetsFailWithoutMutation", SableDestinationGameTests::legacyAndDeletedTargetsFailWithoutMutation));
             tests.add(test("copiedLinksRemainIndependentWhenRelinked", SableDestinationGameTests::copiedLinksRemainIndependentWhenRelinked));
             tests.add(test("heldUnloadedSublevelLoadsBeforeBedValidation", SableDestinationGameTests::heldUnloadedSublevelLoadsBeforeBedValidation, 150));
+            tests.add(test("failedActivationReleasesResources", SableDestinationGameTests::failedActivationReleasesResources));
             tests.add(test("anchorChargeChangesOnlyAfterSuccessfulArrival", SableDestinationGameTests::anchorChargeChangesOnlyAfterSuccessfulArrival));
             tests.add(test("savedUnloadedSublevelResolvesFromDisk", SableDestinationGameTests::savedUnloadedSublevelResolvesFromDisk, 150));
             tests.add(test("obstructedBedUsesTransformedFallback", SableDestinationGameTests::obstructedBedUsesTransformedFallback));
@@ -61,31 +61,49 @@ public final class HearthstoneGameTests
     {
         return new TestFunction(BATCH, name, "hearthstonemod_tests:empty", timeout, 0, true, helper ->
         {
+            GameTestResources resources = new GameTestResources();
+            active.add(resources);
+            resources.onClose(() -> active.remove(resources));
             try
             {
-                scenario.run(helper);
+                scenario.run(helper, resources);
+                if (resources.isWaiting())
+                {
+                    // GameTest catches exceptions from scheduled tasks. Only pending polls should retry.
+                    for (long tick = helper.getTick(); tick <= timeout; tick++)
+                    {
+                        helper.runAtTickTime(tick, () ->
+                        {
+                            if (resources.poll(helper.getTick() >= timeout)) helper.succeed();
+                        });
+                    }
+                    return;
+                }
             } catch (IOException exception)
             {
-                throw new UncheckedIOException(exception);
+                try (resources) { throw new UncheckedIOException(exception); }
+            } catch (RuntimeException | Error failure)
+            {
+                try (resources) { throw failure; }
             }
+            resources.close();
+            helper.succeed();
         });
     }
 
     @FunctionalInterface
     private interface Scenario
     {
-        void run(GameTestHelper helper) throws IOException;
-    }
-
-    static void track(EmbeddedChannel channel)
-    {
-        channels.add(channel);
+        void run(GameTestHelper helper, GameTestResources resources) throws IOException;
     }
 
     @AfterBatch(batch = BATCH)
-    public void closeChannels(ServerLevel level)
+    public void closeRemainingResources(ServerLevel level)
     {
-        channels.forEach(EmbeddedChannel::finishAndReleaseAll);
-        channels.clear();
+        // A stopped batch may never run the remaining scheduled ticks.
+        try (GameTestResources remaining = new GameTestResources())
+        {
+            active.forEach(remaining::onClose);
+        }
     }
 }

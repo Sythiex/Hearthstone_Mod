@@ -12,7 +12,6 @@ import com.sythiex.hearthstonemod.content.HearthstoneHomeLink;
 import com.sythiex.hearthstonemod.content.ItemHearthstone;
 
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
-import dev.ryanhcode.sable.sublevel.storage.SubLevelRemovalReason;
 import dev.ryanhcode.sable.sublevel.tracking_points.SubLevelTrackingPointSavedData;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.level.ChunkPos;
@@ -23,13 +22,15 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class SableRestartGameTests
 {
-    static void persistentDestinationAcrossServerRestart(GameTestHelper helper) throws IOException
+    static void persistentDestinationAcrossServerRestart(GameTestHelper helper, GameTestResources resources) throws IOException
     {
         Path referenceFile = Path.of("hearthstone-restart.json");
         String stage = System.getProperty("hearthstonemod.restartTest");
         if (stage.equals("seed"))
         {
-            var fixture = SableDestinationGameTests.fixture(helper);
+            GameTestResources seed = new GameTestResources();
+            resources.onClose(seed);
+            var fixture = SableDestinationGameTests.fixture(helper, seed);
             fixture.subLevel().logicalPose().position().set(16000, 100, 16000);
             fixture.subLevel().forceUpdateGlobalBounds();
             var holdingMap = fixture.container().getHoldingChunkMap();
@@ -37,7 +38,7 @@ public final class SableRestartGameTests
             holdingMap.saveAll();
             Files.writeString(referenceFile, HearthstoneHomeLink.CODEC.encodeStart(JsonOps.INSTANCE, fixture.link()).getOrThrow().toString());
             // The test server's normal shutdown saves tracking-point SavedData and occupancy.
-            helper.succeed();
+            resources.keepForRestart(seed);
             return;
         }
         helper.assertTrue(stage.equals("verify"), "restartTest must be seed or verify");
@@ -46,8 +47,9 @@ public final class SableRestartGameTests
         var container = SubLevelContainer.getContainer(level);
         var point = SubLevelTrackingPointSavedData.getOrLoad(level).getTrackingPoint(link.externalTarget().orElseThrow().trackingPointId());
         helper.assertTrue(point != null && point.subLevelID() != null && point.lastSavedSubLevelPointer() != null, "Tracking point must survive process restart");
+        SableDestinationGameTests.trackLink(resources, level, point.subLevelID(), link);
         helper.assertTrue(container.getSubLevel(point.subLevelID()) == null, "Saved target must initially be unloaded in the restarted server");
-        var player = HearthstoneDestinationGameTests.player(level);
+        var player = HearthstoneDestinationGameTests.player(resources, level);
         var stack = HearthstoneDestinationGameTests.stone(player, link);
         try (HearthstoneDestinationResolution resolution = ItemHearthstone.prepareCast(player, stack))
         {
@@ -56,11 +58,6 @@ public final class SableRestartGameTests
             helper.assertTrue(ItemHearthstone.finishCast(player, stack, result.destination()), "Teleport to restarted destination must succeed");
             helper.assertTrue(player.position().distanceToSqr(new Vec3(16000, 100, 16000)) < 100, "Arrival must use the saved world transform");
             helper.assertTrue(HearthstoneDestinationGameTests.data(stack).homeLink().orElseThrow().equals(link), "Restarted bed link must remain intact");
-        } finally
-        {
-            var loaded = container.getSubLevel(point.subLevelID());
-            if (loaded != null) container.removeSubLevel(loaded, SubLevelRemovalReason.REMOVED);
         }
-        helper.succeed();
     }
 }

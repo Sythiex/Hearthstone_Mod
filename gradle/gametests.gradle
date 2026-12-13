@@ -1,0 +1,75 @@
+// Only a clean shutdown makes a world eligible for reuse. Leave failed runs intact for diagnosis.
+def stage = providers.gradleProperty('restartTest').getOrElse('')
+def profile = providers.gradleProperty('sableCompat').isPresent() ? "sable-${rootProject.sableVersion}" : 'plain'
+def suite = stage ? 'restart' : 'suite'
+// Direct IDE launches bypass the Gradle task's ready marker and shutdown checks.
+ext.gameTestIdeDir = "build/gametest-ide/${profile}/${suite}".toString()
+def runs = "build/gametest-runs/${profile}/${suite}"
+def ready = file("${runs}/ready")
+def previous = ready.isFile() ? ready.text.trim() : ''
+def reuse = (previous ==~ /[0-9a-f-]{36}/) &&
+        (stage == 'verify' || (!stage && !providers.gradleProperty('freshGameTestWorld').isPresent()))
+def session = reuse ? previous : UUID.randomUUID().toString()
+ext.gameTestRunDir = "${runs}/${session}".toString()
+def directory = file(gameTestRunDir)
+
+tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+    doFirst {
+        if (stage == 'verify' && (!reuse || !new File(directory, 'hearthstone-restart.json').isFile())) {
+            throw new GradleException('Run the seed stage successfully for this loader and Sable version before verification.')
+        }
+        directory.mkdirs()
+        ready.text = ''
+        logger.lifecycle("GameTest directory: ${directory}")
+    }
+    doLast {
+        def logFile = new File(directory, 'logs/latest.log')
+        def log = logFile.getText('UTF-8')
+        // Minecraft and Sable can log persistence errors and still exit successfully.
+        def failure = [
+                'Error loading saved data:',
+                'Could not save data',
+                'Failed to save level',
+                'Failed to read chunk',
+                'Failed to load chunk',
+                'Failed to save chunk',
+                'Failed to close storage',
+                'Exception closing the level',
+                'Failed to unlock level',
+                'Error while shutting down',
+                'Exception stopping the server',
+                'Plot already exists',
+                'Cannot load force-loaded sub-level',
+                'Failed to load sub-level',
+                'Failed to load holding sub-level',
+                'failed storage sub-level data load',
+                "Couldn't find sub-level at index",
+                'has truncated header:',
+                'SubLevelStorageFile: Invalid',
+                'SubLevelStorageFile: Overlapping span',
+                'SubLevelStorageFile: Start of span',
+                'SubLevelStorageFile: Not enough data',
+                'Failed to save sub-level',
+                'Failed to flush sub-level storage',
+                'Failed closing sub-level holding chunk map',
+                'Failed to load holding chunk',
+                'Failed to save holding chunk',
+                'Failed to remove holding chunk',
+                'Failed to read sub-level holding chunk',
+                'Failed to write sub-level holding chunk',
+                'Failed to remove sub-level holding chunk',
+                'Failed to close sub-level storage file',
+                'Failed to delete sub-level storage file',
+                'Failed to delete external sub-level storage',
+                'Failed to list external sub-level storage'
+        ].find { log.contains(it) }
+        if (failure) {
+            throw new GradleException("GameTest server reported '${failure}'. Check ${logFile}")
+        }
+        if (!log.contains('required tests passed') || !log.contains('All dimensions are saved') ||
+                !log.contains('Game test server shutting down')) {
+            throw new GradleException("Check GameTest results and shutdown in ${logFile}")
+        }
+        if (stage != 'verify') ready.text = session
+    }
+}

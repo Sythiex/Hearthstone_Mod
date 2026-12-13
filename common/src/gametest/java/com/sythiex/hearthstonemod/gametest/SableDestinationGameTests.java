@@ -17,6 +17,7 @@ import com.sythiex.hearthstonemod.content.HearthstoneLinkType;
 import com.sythiex.hearthstonemod.content.ItemHearthstone;
 import com.sythiex.hearthstonemod.compat.sable.SableDestinationBridge;
 
+import dev.ryanhcode.sable.Sable;
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
 import dev.ryanhcode.sable.api.sublevel.ServerSubLevelContainer;
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
@@ -31,6 +32,7 @@ import dev.ryanhcode.sable.sublevel.tracking_points.TrackingPoint;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.GameTestTimeoutException;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
@@ -48,138 +50,151 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class SableDestinationGameTests
 {
-    static void movedBedAndBrokenBedUseCurrentTransform(GameTestHelper helper)
+    static void movedBedAndBrokenBedUseCurrentTransform(GameTestHelper helper, GameTestResources resources)
     {
-        Fixture fixture = fixture(helper);
-        ServerPlayer player = HearthstoneDestinationGameTests.player(helper.getLevel());
+        Fixture fixture = fixture(helper, resources);
+        ServerPlayer player = HearthstoneDestinationGameTests.player(resources, helper.getLevel());
         BlockPos respawn = helper.absolutePos(new BlockPos(1, 1, 1));
         player.setRespawnPosition(helper.getLevel().dimension(), respawn, 0, true, false);
         ItemStack stack = HearthstoneDestinationGameTests.stone(player, fixture.link());
-        try
+        fixture.subLevel().logicalPose().position().add(12, 6, 9);
+        fixture.subLevel().logicalPose().orientation().rotationY(Math.PI / 2);
+        try (HearthstoneDestinationResolution resolution = ItemHearthstone.prepareCast(player, stack))
         {
-            fixture.subLevel().logicalPose().position().add(12, 6, 9);
-            fixture.subLevel().logicalPose().orientation().rotationY(Math.PI / 2);
-            try (HearthstoneDestinationResolution resolution = ItemHearthstone.prepareCast(player, stack))
-            {
-                Result result = resolution.poll();
-                helper.assertTrue(result.status() == Status.READY, "Loaded destination must resolve");
-                helper.assertTrue(ItemHearthstone.finishCast(player, stack, result.destination()), "Bed teleport must succeed");
-                Vec3 localArrival = fixture.subLevel().logicalPose().transformPositionInverse(player.position());
-                helper.assertTrue(localArrival.distanceToSqr(Vec3.atCenterOf(fixture.home())) < 16, "Arrival must be near the bed in sublevel space");
-                helper.assertTrue(player.getRespawnPosition().equals(respawn), "Hearthstone must not alter respawn position");
-            }
-            helper.getLevel().setBlock(fixture.home(), Blocks.AIR.defaultBlockState(), 2);
-            helper.getLevel().setBlock(fixture.home().east(), Blocks.AIR.defaultBlockState(), 2);
-            stack.set(HearthstoneDataComponents.hearthstoneData(), HearthstoneItemData.DEFAULT.withHomeLink(fixture.link()));
-            try (HearthstoneDestinationResolution resolution = ItemHearthstone.prepareCast(player, stack))
-            {
-                Result result = resolution.poll();
-                helper.assertTrue(result.status() == Status.READY && ItemHearthstone.finishCast(player, stack, result.destination()), "Confirmed missing bed uses transformed fallback");
-                Vec3 expected = fixture.subLevel().logicalPose().transformPosition(Vec3.atBottomCenterOf(fixture.home()).add(0, 1, 0));
-                helper.assertTrue(player.position().distanceToSqr(expected) < 0.001, "Fallback must use world-space coordinates");
-                helper.assertTrue(HearthstoneDestinationGameTests.data(stack).homeLink().isEmpty(), "Confirmed missing bed clears link");
-            }
-        } finally { remove(fixture); }
-        helper.succeed();
+            Result result = resolution.poll();
+            helper.assertTrue(result.status() == Status.READY, "Loaded destination must resolve");
+            helper.assertTrue(ItemHearthstone.finishCast(player, stack, result.destination()), "Bed teleport must succeed");
+            Vec3 localArrival = fixture.subLevel().logicalPose().transformPositionInverse(player.position());
+            helper.assertTrue(localArrival.distanceToSqr(Vec3.atCenterOf(fixture.home())) < 16, "Arrival must be near the bed in sublevel space");
+            helper.assertTrue(player.getRespawnPosition().equals(respawn), "Hearthstone must not alter respawn position");
+        }
+        helper.getLevel().setBlock(fixture.home(), Blocks.AIR.defaultBlockState(), 2);
+        helper.getLevel().setBlock(fixture.home().east(), Blocks.AIR.defaultBlockState(), 2);
+        stack.set(HearthstoneDataComponents.hearthstoneData(), HearthstoneItemData.DEFAULT.withHomeLink(fixture.link()));
+        try (HearthstoneDestinationResolution resolution = ItemHearthstone.prepareCast(player, stack))
+        {
+            Result result = resolution.poll();
+            helper.assertTrue(result.status() == Status.READY && ItemHearthstone.finishCast(player, stack, result.destination()), "Confirmed missing bed uses transformed fallback");
+            Vec3 expected = fixture.subLevel().logicalPose().transformPosition(Vec3.atBottomCenterOf(fixture.home()).add(0, 1, 0));
+            helper.assertTrue(player.position().distanceToSqr(expected) < 0.001, "Fallback must use world-space coordinates");
+            helper.assertTrue(HearthstoneDestinationGameTests.data(stack).homeLink().isEmpty(), "Confirmed missing bed clears link");
+        }
     }
 
-    static void legacyAndDeletedTargetsFailWithoutMutation(GameTestHelper helper)
+    static void legacyAndDeletedTargetsFailWithoutMutation(GameTestHelper helper, GameTestResources resources)
     {
-        Fixture fixture = fixture(helper);
-        ServerPlayer player = HearthstoneDestinationGameTests.player(helper.getLevel());
+        Fixture fixture = fixture(helper, resources);
+        ServerPlayer player = HearthstoneDestinationGameTests.player(resources, helper.getLevel());
         HearthstoneHomeLink legacy = new HearthstoneHomeLink(fixture.home(), fixture.link().dimensionId(), HearthstoneLinkType.BED);
         try (HearthstoneDestinationResolution resolution = HearthstoneCommon.destinationBridge().prepare(player, legacy))
         {
             helper.assertTrue(resolution.poll().status() == Status.UNAVAILABLE, "Legacy plot links must require explicit relinking even when loaded");
         }
         ItemStack stack = HearthstoneDestinationGameTests.stone(player, fixture.link());
-        remove(fixture);
+        fixture.container().removeSubLevel(fixture.subLevel(), SubLevelRemovalReason.REMOVED);
         Vec3 before = player.position();
         HearthstoneDestinationGameTests.cast(player);
         helper.assertTrue(player.position().equals(before), "Deleted target must not teleport");
         helper.assertTrue(HearthstoneDestinationGameTests.data(stack).homeLink().orElseThrow().equals(fixture.link()), "Deleted target preserves link");
         helper.assertTrue(HearthstoneDestinationGameTests.data(stack).lastUsedGameTime() == -1, "Deleted target must not consume cooldown");
-        helper.succeed();
     }
 
-    static void copiedLinksRemainIndependentWhenRelinked(GameTestHelper helper)
+    static void copiedLinksRemainIndependentWhenRelinked(GameTestHelper helper, GameTestResources resources)
     {
-        Fixture fixture = fixture(helper);
-        ServerPlayer player = HearthstoneDestinationGameTests.player(helper.getLevel());
+        Fixture fixture = fixture(helper, resources);
+        ServerPlayer player = HearthstoneDestinationGameTests.player(resources, helper.getLevel());
         ItemStack original = HearthstoneDestinationGameTests.stone(player, fixture.link());
         ItemStack copy = original.copy();
-        try
+        HearthstoneHomeLink ordinary = new HearthstoneHomeLink(helper.absolutePos(new BlockPos(1, 1, 1)), fixture.link().dimensionId(), HearthstoneLinkType.BED);
+        original.set(HearthstoneDataComponents.hearthstoneData(), HearthstoneItemData.DEFAULT.withHomeLink(ordinary));
+        try (HearthstoneDestinationResolution resolution = ItemHearthstone.prepareCast(player, copy))
         {
-            HearthstoneHomeLink ordinary = new HearthstoneHomeLink(helper.absolutePos(new BlockPos(1, 1, 1)), fixture.link().dimensionId(), HearthstoneLinkType.BED);
-            original.set(HearthstoneDataComponents.hearthstoneData(), HearthstoneItemData.DEFAULT.withHomeLink(ordinary));
-            try (HearthstoneDestinationResolution resolution = ItemHearthstone.prepareCast(player, copy))
-            {
-                helper.assertTrue(resolution.poll().status() == Status.READY, "Relinking a copy must not consume the shared tracking point");
-            }
-            helper.assertTrue(HearthstoneDestinationGameTests.data(copy).homeLink().orElseThrow().equals(fixture.link()), "Copy retains its own link");
-        } finally { remove(fixture); }
-        helper.succeed();
+            helper.assertTrue(resolution.poll().status() == Status.READY, "Relinking a copy must not consume the shared tracking point");
+        }
+        helper.assertTrue(HearthstoneDestinationGameTests.data(copy).homeLink().orElseThrow().equals(fixture.link()), "Copy retains its own link");
     }
 
-    static void heldUnloadedSublevelLoadsBeforeBedValidation(GameTestHelper helper)
+    static void heldUnloadedSublevelLoadsBeforeBedValidation(GameTestHelper helper, GameTestResources resources)
     {
-        Fixture fixture = fixture(helper);
+        Fixture fixture = fixture(helper, resources);
         fixture.subLevel().logicalPose().position().set(12000, 100, 12000);
         fixture.subLevel().forceUpdateGlobalBounds();
         SubLevelHoldingChunkMap holding = fixture.container().getHoldingChunkMap();
         holding.moveToUnloaded(fixture.subLevel(), new ChunkPos(750, 750));
         helper.assertTrue(fixture.container().getSubLevel(fixture.id()) == null, "Fixture must start unloaded");
-        ServerPlayer player = HearthstoneDestinationGameTests.player(helper.getLevel());
+        ServerPlayer player = HearthstoneDestinationGameTests.player(resources, helper.getLevel());
         ItemStack stack = HearthstoneDestinationGameTests.stone(player, fixture.link());
-        HearthstoneDestinationResolution resolution = ItemHearthstone.prepareCast(player, stack);
         Vec3 before = player.position();
-        helper.succeedWhen(() ->
+        resources.await(ItemHearthstone.prepareCast(player, stack), result ->
         {
-            Result result = resolution.poll();
             helper.assertTrue(result.status() != Status.UNAVAILABLE, "Held sublevel must remain recoverable");
             helper.assertTrue(player.position().equals(before), "Preparation must leave the player at source");
-            helper.assertTrue(result.status() == Status.READY, "Wait for sublevel activation");
-            try
-            {
-                helper.assertTrue(ItemHearthstone.finishCast(player, stack, result.destination()), "Recovered bed teleport succeeds");
-                helper.assertTrue(player.position().distanceToSqr(new Vec3(12000, 100, 12000)) < 100, "Must arrive at the sublevel, not its plot");
-                helper.assertTrue(HearthstoneDestinationGameTests.data(stack).homeLink().isPresent(), "Unloaded bed must not be treated as missing");
-            } finally { resolution.close(); remove(fixture); }
+            if (result.status() == Status.PENDING) return false;
+            helper.assertTrue(ItemHearthstone.finishCast(player, stack, result.destination()), "Recovered bed teleport succeeds");
+            helper.assertTrue(player.position().distanceToSqr(new Vec3(12000, 100, 12000)) < 100, "Must arrive at the sublevel, not its plot");
+            helper.assertTrue(HearthstoneDestinationGameTests.data(stack).homeLink().isPresent(), "Unloaded bed must not be treated as missing");
+            return true;
         });
     }
 
-    static void anchorChargeChangesOnlyAfterSuccessfulArrival(GameTestHelper helper) throws IOException
+    static void failedActivationReleasesResources(GameTestHelper helper, GameTestResources resources)
     {
-        Fixture fixture = fixture(helper);
-        ServerLevel level = helper.getLevel();
-        ServerPlayer player = HearthstoneDestinationGameTests.player(level);
-        HearthstoneConfigData previous = HearthstoneCommon.config();
+        Fixture fixture = fixture(helper, resources);
+        var holding = fixture.container().getHoldingChunkMap();
+        fixture.subLevel().logicalPose().position().set(18000, 100, 18000);
+        fixture.subLevel().forceUpdateGlobalBounds();
+        holding.moveToUnloaded(fixture.subLevel(), new ChunkPos(1125, 1125));
+        var player = HearthstoneDestinationGameTests.player(resources, helper.getLevel());
+        var resolution = HearthstoneCommon.destinationBridge().prepare(player, fixture.link());
+        resources.onClose(() -> helper.assertTrue(resolution.poll().status() == Status.UNAVAILABLE,
+                "Timed-out preparation must close before fixture removal"));
+        // Exercise the same final poll as a timed-out scenario without waiting for chunk activation.
+        resources.await(resolution, result -> result.status() != Status.PENDING);
         try
         {
-            HearthstoneCommon.configStore().save(new HearthstoneConfigData(previous.channelTime(), previous.cooldown(), true, true, true, List.of()));
-            level.setBlock(fixture.home(), Blocks.RESPAWN_ANCHOR.defaultBlockState().setValue(RespawnAnchorBlock.CHARGE, 2), 2);
-            HearthstoneHomeLink link = HearthstoneCommon.destinationBridge().capture(level, fixture.home(), HearthstoneLinkType.RESPAWN_ANCHOR).link();
-            ItemStack stack = HearthstoneDestinationGameTests.stone(player, link);
-            try (HearthstoneDestinationResolution resolution = ItemHearthstone.prepareCast(player, stack))
-            {
-                helper.assertTrue(ItemHearthstone.finishCast(player, stack, resolution.poll().destination()), "Anchor arrival succeeds");
-                helper.assertTrue(level.getBlockState(fixture.home()).getValue(RespawnAnchorBlock.CHARGE) == 1, "Successful arrival consumes exactly one charge");
-            }
-            var points = SubLevelTrackingPointSavedData.getOrLoad(level);
-            UUID reference = link.externalTarget().orElseThrow().trackingPointId();
-            TrackingPoint point = points.getTrackingPoint(reference);
-            points.setTrackingPoint(reference, new TrackingPoint(true, UUID.randomUUID(), point.lastSavedSubLevelPointer(), point.point(), null));
-            stack.set(HearthstoneDataComponents.hearthstoneData(), HearthstoneItemData.DEFAULT.withHomeLink(link));
-            HearthstoneDestinationGameTests.cast(player);
-            helper.assertTrue(level.getBlockState(fixture.home()).getValue(RespawnAnchorBlock.CHARGE) == 1, "Unresolved destination must not consume charge");
-            helper.assertTrue(HearthstoneDestinationGameTests.data(stack).lastUsedGameTime() == -1, "Failed anchor cast has no cooldown");
-        } finally { HearthstoneCommon.configStore().save(previous); remove(fixture); }
-        helper.succeed();
+            resources.poll(true);
+            helper.fail("A held fixture should time out on its first poll");
+        } catch (GameTestTimeoutException expected)
+        {
+            if (expected.getSuppressed().length != 0) throw expected;
+        }
+        helper.assertTrue(fixture.container().getSubLevel(fixture.id()) == null && holding.getHoldingSubLevel(fixture.id()) == null,
+                "Aborted fixture must not remain loaded or held");
+        UUID trackingId = fixture.link().externalTarget().orElseThrow().trackingPointId();
+        helper.assertTrue(SubLevelTrackingPointSavedData.getOrLoad(helper.getLevel()).getTrackingPoint(trackingId) == null,
+                "Aborted fixture must release its tracking point");
     }
 
-    static void savedUnloadedSublevelResolvesFromDisk(GameTestHelper helper)
+    static void anchorChargeChangesOnlyAfterSuccessfulArrival(GameTestHelper helper, GameTestResources resources) throws IOException
     {
-        Fixture fixture = fixture(helper);
+        Fixture fixture = fixture(helper, resources);
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = HearthstoneDestinationGameTests.player(resources, level);
+        HearthstoneConfigData previous = HearthstoneCommon.config();
+        resources.onClose(() -> HearthstoneCommon.configStore().save(previous));
+        HearthstoneCommon.configStore().save(new HearthstoneConfigData(previous.channelTime(), previous.cooldown(), true, true, true, List.of()));
+        level.setBlock(fixture.home(), Blocks.RESPAWN_ANCHOR.defaultBlockState().setValue(RespawnAnchorBlock.CHARGE, 2), 2);
+        HearthstoneHomeLink link = HearthstoneCommon.destinationBridge().capture(level, fixture.home(), HearthstoneLinkType.RESPAWN_ANCHOR).link();
+        UUID reference = link.externalTarget().orElseThrow().trackingPointId();
+        var points = SubLevelTrackingPointSavedData.getOrLoad(level);
+        resources.onClose(() -> points.removeTrackingPoint(reference));
+        ItemStack stack = HearthstoneDestinationGameTests.stone(player, link);
+        try (HearthstoneDestinationResolution resolution = ItemHearthstone.prepareCast(player, stack))
+        {
+            helper.assertTrue(ItemHearthstone.finishCast(player, stack, resolution.poll().destination()), "Anchor arrival succeeds");
+            helper.assertTrue(level.getBlockState(fixture.home()).getValue(RespawnAnchorBlock.CHARGE) == 1, "Successful arrival consumes exactly one charge");
+        }
+        TrackingPoint point = points.getTrackingPoint(reference);
+        points.setTrackingPoint(reference, new TrackingPoint(true, UUID.randomUUID(), point.lastSavedSubLevelPointer(), point.point(), null));
+        stack.set(HearthstoneDataComponents.hearthstoneData(), HearthstoneItemData.DEFAULT.withHomeLink(link));
+        HearthstoneDestinationGameTests.cast(player);
+        helper.assertTrue(level.getBlockState(fixture.home()).getValue(RespawnAnchorBlock.CHARGE) == 1, "Unresolved destination must not consume charge");
+        helper.assertTrue(HearthstoneDestinationGameTests.data(stack).lastUsedGameTime() == -1, "Failed anchor cast has no cooldown");
+    }
+
+    static void savedUnloadedSublevelResolvesFromDisk(GameTestHelper helper, GameTestResources resources)
+    {
+        Fixture fixture = fixture(helper, resources);
         fixture.subLevel().logicalPose().position().set(14000, 100, 14000);
         fixture.subLevel().forceUpdateGlobalBounds();
         SubLevelHoldingChunkMap holding = fixture.container().getHoldingChunkMap();
@@ -194,7 +209,7 @@ public final class SableDestinationGameTests
         TrackingPoint point = SubLevelTrackingPointSavedData.getOrLoad(helper.getLevel()).getTrackingPoint(trackingId);
         helper.assertTrue(point.lastSavedSubLevelPointer() != null, "Sable must have updated the saved tracking pointer");
         ServerLevel source = helper.getLevel().getServer().getLevel(Level.NETHER);
-        ServerPlayer player = HearthstoneDestinationGameTests.player(source);
+        ServerPlayer player = HearthstoneDestinationGameTests.player(resources, source);
         ItemStack stack = HearthstoneDestinationGameTests.stone(player, fixture.link());
         try (HearthstoneDestinationResolution resolution = ItemHearthstone.prepareCast(player, stack))
         {
@@ -204,45 +219,39 @@ public final class SableDestinationGameTests
             helper.assertTrue(ItemHearthstone.finishCast(player, stack, result.destination()), "Saved destination teleport succeeds");
             helper.assertTrue(player.serverLevel() == helper.getLevel(), "Arrival must enter the sublevel's dimension");
             helper.assertTrue(player.position().distanceToSqr(new Vec3(14000, 100, 14000)) < 100, "Disk recovery must preserve the transform");
-        } finally { remove(fixture); }
-        helper.succeed();
+        }
     }
 
-    static void obstructedBedUsesTransformedFallback(GameTestHelper helper)
+    static void obstructedBedUsesTransformedFallback(GameTestHelper helper, GameTestResources resources)
     {
-        Fixture fixture = fixture(helper);
-        ServerPlayer player = HearthstoneDestinationGameTests.player(helper.getLevel());
+        Fixture fixture = fixture(helper, resources);
+        ServerPlayer player = HearthstoneDestinationGameTests.player(resources, helper.getLevel());
         ItemStack stack = HearthstoneDestinationGameTests.stone(player, fixture.link());
-        try
+        for (BlockPos pos : BlockPos.betweenClosed(fixture.home().offset(-3, 0, -3), fixture.home().offset(3, 3, 3)))
         {
-            for (BlockPos pos : BlockPos.betweenClosed(fixture.home().offset(-3, 0, -3), fixture.home().offset(3, 3, 3)))
-            {
-                if (!pos.equals(fixture.home()) && !pos.equals(fixture.home().east()))
-                    helper.getLevel().setBlock(pos, Blocks.STONE.defaultBlockState(), 2);
-            }
-            helper.assertTrue(BedBlock.findStandUpPosition(EntityType.PLAYER, helper.getLevel(), fixture.home(), Direction.EAST, 0).isEmpty(),
-                    "Fixture must obstruct every stand-up position");
-            fixture.subLevel().logicalPose().position().add(10, 5, 10);
-            fixture.subLevel().logicalPose().orientation().rotationY(Math.PI / 2);
-            try (HearthstoneDestinationResolution resolution = ItemHearthstone.prepareCast(player, stack))
-            {
-                Result result = resolution.poll();
-                helper.assertTrue(result.status() == Status.READY && ItemHearthstone.finishCast(player, stack, result.destination()), "Blocked bed keeps existing fallback behavior");
-                Vec3 expected = fixture.subLevel().logicalPose().transformPosition(Vec3.atBottomCenterOf(fixture.home()).add(0, 1, 0));
-                helper.assertTrue(player.position().distanceToSqr(expected) < 0.001, "Blocked arrival must transform the fallback");
-                helper.assertTrue(HearthstoneDestinationGameTests.data(stack).homeLink().isPresent(), "An obstructed bed is not a missing bed");
-            }
-        } finally { remove(fixture); }
-        helper.succeed();
+            if (!pos.equals(fixture.home()) && !pos.equals(fixture.home().east()))
+                helper.getLevel().setBlock(pos, Blocks.STONE.defaultBlockState(), 2);
+        }
+        helper.assertTrue(BedBlock.findStandUpPosition(EntityType.PLAYER, helper.getLevel(), fixture.home(), Direction.EAST, 0).isEmpty(),
+                "Fixture must obstruct every stand-up position");
+        fixture.subLevel().logicalPose().position().add(10, 5, 10);
+        fixture.subLevel().logicalPose().orientation().rotationY(Math.PI / 2);
+        try (HearthstoneDestinationResolution resolution = ItemHearthstone.prepareCast(player, stack))
+        {
+            Result result = resolution.poll();
+            helper.assertTrue(result.status() == Status.READY && ItemHearthstone.finishCast(player, stack, result.destination()), "Blocked bed keeps existing fallback behavior");
+            Vec3 expected = fixture.subLevel().logicalPose().transformPosition(Vec3.atBottomCenterOf(fixture.home()).add(0, 1, 0));
+            helper.assertTrue(player.position().distanceToSqr(expected) < 0.001, "Blocked arrival must transform the fallback");
+            helper.assertTrue(HearthstoneDestinationGameTests.data(stack).homeLink().isPresent(), "An obstructed bed is not a missing bed");
+        }
     }
 
-    static void concurrentResolutionsReleaseOnlyTheirOwnTickets(GameTestHelper helper)
+    static void concurrentResolutionsReleaseOnlyTheirOwnTickets(GameTestHelper helper, GameTestResources resources)
     {
-        Fixture fixture = fixture(helper);
+        Fixture fixture = fixture(helper, resources);
         int initialTickets = ticketCount(fixture);
-        HearthstoneDestinationResolution first = HearthstoneCommon.destinationBridge().prepare(HearthstoneDestinationGameTests.player(helper.getLevel()), fixture.link());
-        HearthstoneDestinationResolution second = HearthstoneCommon.destinationBridge().prepare(HearthstoneDestinationGameTests.player(helper.getLevel()), fixture.link());
-        try
+        try (HearthstoneDestinationResolution first = HearthstoneCommon.destinationBridge().prepare(HearthstoneDestinationGameTests.player(resources, helper.getLevel()), fixture.link());
+             HearthstoneDestinationResolution second = HearthstoneCommon.destinationBridge().prepare(HearthstoneDestinationGameTests.player(resources, helper.getLevel()), fixture.link()))
         {
             helper.assertTrue(first.poll().status() == Status.READY && second.poll().status() == Status.READY, "Both players must resolve the shared destination");
             helper.assertTrue(ticketCount(fixture) == initialTickets + 2, "Each resolver owns a separate Sable ticket");
@@ -251,8 +260,7 @@ public final class SableDestinationGameTests
             helper.assertTrue(ticketCount(fixture) == initialTickets + 1, "Idempotent cleanup must preserve the other player's ticket");
             second.close();
             helper.assertTrue(ticketCount(fixture) == initialTickets, "All temporary Sable tickets must be removed");
-        } finally { first.close(); second.close(); remove(fixture); }
-        helper.succeed();
+        }
     }
 
     private static int ticketCount(Fixture fixture)
@@ -260,22 +268,21 @@ public final class SableDestinationGameTests
         return fixture.container().collectForceLoadTickets().values().stream().mapToInt(tickets -> tickets.size()).sum();
     }
 
-    static void plotIdentityMismatchIsRejected(GameTestHelper helper)
+    static void plotIdentityMismatchIsRejected(GameTestHelper helper, GameTestResources resources)
     {
-        Fixture fixture = fixture(helper);
+        Fixture fixture = fixture(helper, resources);
         UUID id = fixture.link().externalTarget().orElseThrow().trackingPointId();
         var data = SubLevelTrackingPointSavedData.getOrLoad(helper.getLevel());
         TrackingPoint point = data.getTrackingPoint(id);
         data.setTrackingPoint(id, new TrackingPoint(true, UUID.randomUUID(), point.lastSavedSubLevelPointer(), point.point(), point.globalPlaceholderPosition()));
-        ServerPlayer player = HearthstoneDestinationGameTests.player(helper.getLevel());
+        ServerPlayer player = HearthstoneDestinationGameTests.player(resources, helper.getLevel());
         try (HearthstoneDestinationResolution resolution = HearthstoneCommon.destinationBridge().prepare(player, fixture.link()))
         {
             helper.assertTrue(resolution.poll().status() == Status.UNAVAILABLE, "A different owner in the plot must never be accepted");
-        } finally { remove(fixture); }
-        helper.succeed();
+        }
     }
 
-    static Fixture fixture(GameTestHelper helper)
+    static Fixture fixture(GameTestHelper helper, GameTestResources resources)
     {
         helper.assertTrue(HearthstoneCommon.destinationBridge() instanceof SableDestinationBridge, "Sable bootstrap must install the adapter");
         ServerLevel level = helper.getLevel();
@@ -286,16 +293,48 @@ public final class SableDestinationGameTests
         level.setBlock(bed.east(), Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.EAST).setValue(BedBlock.PART, BedPart.HEAD), 2);
         List<BlockPos> blocks = List.of(bed, bed.east(), bed.below(), bed.east().below());
         ServerSubLevel subLevel = (ServerSubLevel) SubLevelAssemblyHelper.assembleBlocks(level, bed, blocks, BoundingBox3i.from(blocks));
+        ServerSubLevelContainer container = SubLevelContainer.getContainer(level);
+        UUID id = subLevel.getUniqueId();
+        resources.onClose(() -> removeLoaded(container, id));
         BlockPos home = subLevel.getPlot().getCenterBlock();
         HearthstoneDestinationBridge.Capture capture = HearthstoneCommon.destinationBridge().capture(level, home, HearthstoneLinkType.BED);
         helper.assertTrue(capture.link() != null && capture.link().externalTarget().isPresent(), "Capture must create a persistent external link");
-        return new Fixture(SubLevelContainer.getContainer(level), subLevel, subLevel.getUniqueId(), home, capture.link());
+        trackLink(resources, level, id, capture.link());
+        return new Fixture(container, subLevel, id, home, capture.link());
     }
 
-    static void remove(Fixture fixture)
+    private static void removeLoaded(ServerSubLevelContainer container, UUID id)
     {
-        SubLevel current = fixture.container().getSubLevel(fixture.id());
-        if (current != null) fixture.container().removeSubLevel(current, SubLevelRemovalReason.REMOVED);
+        SubLevel current = container.getSubLevel(id);
+        if (current != null) container.removeSubLevel(current, SubLevelRemovalReason.REMOVED);
+    }
+
+    static void trackLink(GameTestResources resources, ServerLevel level, UUID id, HearthstoneHomeLink link)
+    {
+        UUID trackingId = link.externalTarget().orElseThrow().trackingPointId();
+        resources.onClose(() ->
+        {
+            var points = SubLevelTrackingPointSavedData.getOrLoad(level);
+            var container = SubLevelContainer.getContainer(level);
+            var holding = container.getHoldingChunkMap();
+            TrackingPoint point = points.getTrackingPoint(trackingId);
+            if (container.getSubLevel(id) == null && (holding.getHoldingSubLevel(id) != null || point != null && id.equals(point.subLevelID())))
+            {
+                // An interrupted activation may still be held at a different chunk from its first save.
+                if (holding.getHoldingSubLevel(id) != null) holding.saveAll();
+                point = points.getTrackingPoint(trackingId);
+                if (container.getSubLevel(id) == null && point != null && id.equals(point.subLevelID()) && point.lastSavedSubLevelPointer() != null)
+                {
+                    if (Sable.HELPER.getContaining(level, link.homePos()) != null)
+                        throw new IllegalStateException("Another structure owns the fixture plot. Preserve the test world for inspection.");
+                    holding.snatchAndLoad(point.lastSavedSubLevelPointer(), id);
+                }
+                if (container.getSubLevel(id) == null)
+                    throw new IllegalStateException("Unable to recover fixture " + id + ". Preserve the test world for inspection.");
+            }
+            removeLoaded(container, id);
+            points.removeTrackingPoint(trackingId);
+        });
     }
 
     record Fixture(ServerSubLevelContainer container, ServerSubLevel subLevel, UUID id, BlockPos home, HearthstoneHomeLink link) {}

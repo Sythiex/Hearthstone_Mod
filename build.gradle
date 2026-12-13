@@ -10,7 +10,7 @@ def sableArtifacts = [
         '2.0.6': [fabric: 'OLG7vDD6', neoforge: 'fg9dTRz9'],
         '2.0.4': [fabric: 'W6v45c9C', neoforge: 'bMSNCogw']
 ]
-def sableVersion = providers.gradleProperty('sableVersion').getOrElse('2.0.6')
+ext.sableVersion = providers.gradleProperty('sableVersion').getOrElse('2.0.6')
 ext.sableIds = sableArtifacts[sableVersion]
 if (!sableIds) throw new GradleException("Unknown Sable version ${sableVersion}. Choose from ${sableArtifacts.keySet()}.")
 

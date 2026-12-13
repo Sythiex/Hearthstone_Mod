@@ -36,10 +36,12 @@ public final class HearthstoneGameTests
         tests.add(test("simultaneousCastsOwnSeparateLeases", HearthstoneDestinationGameTests::simultaneousCastsOwnSeparateLeases));
         tests.add(test("castingStopsInSourceDimensionAndRetainsArrivalLease", HearthstoneDestinationGameTests::castingStopsInSourceDimensionAndRetainsArrivalLease));
         tests.add(test("crossDimensionDestinationIsPreparedBeforeMoving", HearthstoneDestinationGameTests::crossDimensionDestinationIsPreparedBeforeMoving));
+        GameTestPlatform.addTests(tests);
         if (sable)
         {
             tests.add(test("movedBedAndBrokenBedUseCurrentTransform", SableDestinationGameTests::movedBedAndBrokenBedUseCurrentTransform));
             tests.add(test("legacyAndDeletedTargetsFailWithoutMutation", SableDestinationGameTests::legacyAndDeletedTargetsFailWithoutMutation));
+            tests.add(test("repeatedLinksReusePoint", SableDestinationGameTests::repeatedLinksReusePoint));
             tests.add(test("copiedLinksRemainIndependentWhenRelinked", SableDestinationGameTests::copiedLinksRemainIndependentWhenRelinked));
             tests.add(test("heldUnloadedSublevelLoadsBeforeBedValidation", SableDestinationGameTests::heldUnloadedSublevelLoadsBeforeBedValidation, 150));
             tests.add(test("failedActivationReleasesResources", SableDestinationGameTests::failedActivationReleasesResources));
@@ -52,7 +54,7 @@ public final class HearthstoneGameTests
         return tests;
     }
 
-    private static TestFunction test(String name, Scenario scenario)
+    static TestFunction test(String name, Scenario scenario)
     {
         return test(name, scenario, 100);
     }
@@ -92,7 +94,7 @@ public final class HearthstoneGameTests
     }
 
     @FunctionalInterface
-    private interface Scenario
+    interface Scenario
     {
         void run(GameTestHelper helper, GameTestResources resources) throws IOException;
     }

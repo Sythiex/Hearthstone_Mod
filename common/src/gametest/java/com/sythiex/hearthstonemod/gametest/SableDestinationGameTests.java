@@ -2,6 +2,7 @@ package com.sythiex.hearthstonemod.gametest;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.sythiex.hearthstonemod.HearthstoneCommon;
@@ -10,6 +11,7 @@ import com.sythiex.hearthstonemod.compat.HearthstoneDestinationBridge;
 import com.sythiex.hearthstonemod.compat.HearthstoneDestinationResolution;
 import com.sythiex.hearthstonemod.compat.HearthstoneDestinationResolution.Result;
 import com.sythiex.hearthstonemod.compat.HearthstoneDestinationResolution.Status;
+import com.sythiex.hearthstonemod.compat.HearthstoneExternalTarget;
 import com.sythiex.hearthstonemod.content.HearthstoneDataComponents;
 import com.sythiex.hearthstonemod.content.HearthstoneHomeLink;
 import com.sythiex.hearthstonemod.content.HearthstoneItemData;
@@ -35,15 +37,22 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestTimeoutException;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RespawnAnchorBlock;
 import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+
+import org.joml.Vector3d;
 
 /**
  * Actual Sable fixtures: no fake sublevel, transform, storage, or loading implementation.
@@ -99,19 +108,81 @@ public final class SableDestinationGameTests
         helper.assertTrue(HearthstoneDestinationGameTests.data(stack).lastUsedGameTime() == -1, "Deleted target must not consume cooldown");
     }
 
-    static void copiedLinksRemainIndependentWhenRelinked(GameTestHelper helper, GameTestResources resources)
+    static int pointCount(ServerLevel level)
+    {
+        int count = 0;
+        for (@SuppressWarnings("unused") var ignored : SubLevelTrackingPointSavedData.getOrLoad(level).getAllTrackingPoints()) count++;
+        return count;
+    }
+
+    static HearthstoneHomeLink linkBed(GameTestHelper helper, ServerPlayer player, BlockPos bed)
+    {
+        player.setShiftKeyDown(true);
+        player.setPose(Pose.CROUCHING);
+        var hit = new BlockHitResult(Vec3.atCenterOf(bed), Direction.UP, bed, false);
+        var stack = player.getMainHandItem();
+        var result = stack.getItem().useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit));
+        helper.assertTrue(result == InteractionResult.SUCCESS, "Crouching main-hand use must succeed");
+        var home = HearthstoneDestinationGameTests.data(stack).homeLink();
+        helper.assertTrue(home.isPresent(), "Bed use must set a home link on the held Hearthstone");
+        var link = home.orElseThrow();
+        helper.assertTrue(link.homePos().equals(bed) && link.externalTarget().isPresent(), "Must link to the clicked Sable bed");
+        return link;
+    }
+
+    static void repeatedLinksReusePoint(GameTestHelper helper, GameTestResources resources)
     {
         Fixture fixture = fixture(helper, resources);
-        ServerPlayer player = HearthstoneDestinationGameTests.player(resources, helper.getLevel());
-        ItemStack original = HearthstoneDestinationGameTests.stone(player, fixture.link());
-        ItemStack copy = original.copy();
-        HearthstoneHomeLink ordinary = new HearthstoneHomeLink(helper.absolutePos(new BlockPos(1, 1, 1)), fixture.link().dimensionId(), HearthstoneLinkType.BED);
-        original.set(HearthstoneDataComponents.hearthstoneData(), HearthstoneItemData.DEFAULT.withHomeLink(ordinary));
-        try (HearthstoneDestinationResolution resolution = ItemHearthstone.prepareCast(player, copy))
+        ServerLevel level = helper.getLevel();
+        int before = pointCount(level);
+        var player = HearthstoneDestinationGameTests.player(resources, level);
+        HearthstoneDestinationGameTests.unlinkedStone(player);
+        fixture.subLevel().logicalPose().position().add(12, 6, 9);
+        fixture.subLevel().logicalPose().orientation().rotationY(Math.PI / 2);
+        // The first click must establish the link before the 50 repeat clicks.
+        for (int i = 0; i <= 50; i++)
         {
-            helper.assertTrue(resolution.poll().status() == Status.READY, "Relinking a copy must not consume the shared tracking point");
+            var link = linkBed(helper, player, fixture.home());
+            if (!link.equals(fixture.link()))
+            {
+                var id = link.externalTarget().orElseThrow().trackingPointId();
+                resources.onClose(() -> SubLevelTrackingPointSavedData.getOrLoad(level).removeTrackingPoint(id));
+                helper.fail("Bed click " + (i + 1) + " must reuse the tracking ID after movement and rotation");
+            }
         }
-        helper.assertTrue(HearthstoneDestinationGameTests.data(copy).homeLink().orElseThrow().equals(fixture.link()), "Copy retains its own link");
+        int added = pointCount(level) - before;
+        helper.assertTrue(added == 0, "Initial link and 50 repeat bed links added " + added + " tracking points");
+    }
+
+    static void copiedLinksRemainIndependentWhenRelinked(GameTestHelper helper, GameTestResources resources)
+    {
+        ServerLevel level = helper.getLevel();
+        Fixture first = fixture(helper, resources);
+        Fixture second = fixture(helper, resources);
+        int before = pointCount(level);
+        ServerPlayer player = HearthstoneDestinationGameTests.player(resources, level);
+        ItemStack original = HearthstoneDestinationGameTests.stone(player, second.link());
+        for (int i = 0; i < 10; i++)
+        {
+            helper.assertTrue(linkBed(helper, player, first.home()).equals(first.link()), "Must reuse the first bed's point");
+            helper.assertTrue(linkBed(helper, player, second.home()).equals(second.link()), "Must reuse the second bed's point");
+        }
+        ItemStack copy = original.copy();
+        linkBed(helper, player, first.home());
+        helper.assertTrue(pointCount(level) == before, "Alternating between two beds must not add tracking points");
+        assertDestination(helper, player, copy, second);
+        assertDestination(helper, player, original, first);
+    }
+
+    private static void assertDestination(GameTestHelper helper, ServerPlayer player, ItemStack stack, Fixture fixture)
+    {
+        helper.assertTrue(HearthstoneDestinationGameTests.data(stack).homeLink().orElseThrow().equals(fixture.link()), "Each stack keeps its own link");
+        try (var resolution = ItemHearthstone.prepareCast(player, stack))
+        {
+            var result = resolution.poll();
+            helper.assertTrue(result.status() == Status.READY && result.destination().homePos().equals(fixture.home()),
+                    "Each stack must resolve to its own bed after relinking");
+        }
     }
 
     static void heldUnloadedSublevelLoadsBeforeBedValidation(GameTestHelper helper, GameTestResources resources)
@@ -279,6 +350,30 @@ public final class SableDestinationGameTests
         try (HearthstoneDestinationResolution resolution = HearthstoneCommon.destinationBridge().prepare(player, fixture.link()))
         {
             helper.assertTrue(resolution.poll().status() == Status.UNAVAILABLE, "A different owner in the plot must never be accepted");
+        }
+        var foreign = data.getTrackingPoint(id);
+        var legacy = data.generateTrackingPoint(Vec3.atCenterOf(fixture.home()), fixture.subLevel());
+        resources.onClose(() -> data.removeTrackingPoint(legacy));
+        var legacyLink = new HearthstoneHomeLink(fixture.home(), fixture.link().dimensionId(), HearthstoneLinkType.BED,
+                Optional.of(new HearthstoneExternalTarget(SableDestinationBridge.PROVIDER_ID, legacy)));
+        var copy = HearthstoneDestinationGameTests.stone(player, legacyLink).copy();
+        var replacement = linkBed(helper, player, fixture.home());
+        var replacementId = replacement.externalTarget().orElseThrow().trackingPointId();
+        resources.onClose(() -> data.removeTrackingPoint(replacementId));
+        helper.assertTrue(!replacementId.equals(id) && !replacementId.equals(legacy) && data.getTrackingPoint(id).equals(foreign),
+                "Do not overwrite a reassigned point or adopt an unrelated point at the same coordinates");
+        helper.assertTrue(linkBed(helper, player, fixture.home()).equals(replacement), "The replacement must also be reusable");
+        var shifted = new TrackingPoint(true, fixture.id(), point.lastSavedSubLevelPointer(), new Vector3d(point.point()).add(1, 0, 0), null);
+        data.setTrackingPoint(replacementId, shifted);
+        var freshId = linkBed(helper, player, fixture.home()).externalTarget().orElseThrow().trackingPointId();
+        resources.onClose(() -> data.removeTrackingPoint(freshId));
+        helper.assertTrue(!freshId.equals(replacementId) && data.getTrackingPoint(replacementId).equals(shifted),
+                "A point moved to a different block must be left alone");
+        try (var resolution = ItemHearthstone.prepareCast(player, copy))
+        {
+            var result = resolution.poll();
+            helper.assertTrue(result.status() == Status.READY && result.destination().homePos().equals(fixture.home()),
+                    "A copy with a pre-upgrade random ID must still resolve after relinking");
         }
     }
 

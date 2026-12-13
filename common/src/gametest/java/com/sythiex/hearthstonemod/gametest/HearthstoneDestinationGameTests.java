@@ -226,11 +226,18 @@ public final class HearthstoneDestinationGameTests
         return player;
     }
 
-    static ItemStack stone(ServerPlayer player, HearthstoneHomeLink link)
+    static ItemStack unlinkedStone(ServerPlayer player)
     {
         ItemStack stack = new ItemStack(BuiltInRegistries.ITEM.get(HearthstoneConstants.id("hearthstone")));
-        stack.set(HearthstoneDataComponents.hearthstoneData(), HearthstoneItemData.DEFAULT.withHomeLink(link));
+        stack.set(HearthstoneDataComponents.hearthstoneData(), HearthstoneItemData.DEFAULT);
         player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        return stack;
+    }
+
+    static ItemStack stone(ServerPlayer player, HearthstoneHomeLink link)
+    {
+        ItemStack stack = unlinkedStone(player);
+        stack.set(HearthstoneDataComponents.hearthstoneData(), HearthstoneItemData.DEFAULT.withHomeLink(link));
         return stack;
     }
 
@@ -245,7 +252,7 @@ public final class HearthstoneDestinationGameTests
         for (int i = 0; i < HearthstoneCommon.config().channelTime(); i++) HearthstoneCasting.tick(player);
     }
 
-    private static HearthstoneDestinationBridge probeBridge(ProbeResolution resolution)
+    static HearthstoneDestinationBridge probeBridge(ProbeResolution resolution)
     {
         return new HearthstoneDestinationBridge()
         {
@@ -254,12 +261,12 @@ public final class HearthstoneDestinationGameTests
         };
     }
 
-    private static final class ProbeResolution implements HearthstoneDestinationResolution
+    static final class ProbeResolution implements HearthstoneDestinationResolution
     {
         private final HearthstoneDestination destination;
-        private int closes;
+        int closes;
 
-        private ProbeResolution(HearthstoneDestination destination) { this.destination = destination; }
+        ProbeResolution(HearthstoneDestination destination) { this.destination = destination; }
         public Result poll() { return destination == null ? Result.pending() : Result.ready(destination); }
         public void close() { closes++; }
     }

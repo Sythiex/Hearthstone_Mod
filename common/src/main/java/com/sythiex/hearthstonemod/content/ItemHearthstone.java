@@ -422,7 +422,9 @@ public class ItemHearthstone extends Item
             return false;
         }
         playPlayerSound(player.serverLevel(), player, HearthstoneContentIds.HEARTHSTONE_CAST_SOUND);
-        return player.teleportTo(destination.level(), worldPosition.x, worldPosition.y, worldPosition.z, Set.of(), player.getYRot(), player.getXRot());
+        // NeoForge can report success even when a dimension travel event blocks the teleport
+        return player.teleportTo(destination.level(), worldPosition.x, worldPosition.y, worldPosition.z, Set.of(), player.getYRot(), player.getXRot())
+                && player.serverLevel() == destination.level();
     }
 
     /**

@@ -49,7 +49,12 @@ final class GameTestResources implements AutoCloseable
     void await(HearthstoneDestinationResolution resolution, Predicate<HearthstoneDestinationResolution.Result> ready)
     {
         onClose(resolution);
-        activation = () -> ready.test(resolution.poll());
+        await(() -> ready.test(resolution.poll()));
+    }
+
+    void await(BooleanSupplier ready)
+    {
+        activation = ready;
     }
 
     boolean isWaiting()
@@ -63,7 +68,7 @@ final class GameTestResources implements AutoCloseable
         {
             if (!activation.getAsBoolean())
             {
-                if (deadline) throw new GameTestTimeoutException("Timed out waiting for sublevel activation");
+                if (deadline) throw new GameTestTimeoutException("Timed out waiting for the test condition");
                 return false;
             }
         } catch (RuntimeException | Error failure)

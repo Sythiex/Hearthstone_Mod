@@ -6,7 +6,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
-import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -16,12 +16,9 @@ import net.minecraft.server.level.ServerPlayer;
 public final class HearthstoneNeoForgeEvents
 {
     @SubscribeEvent
-    public void onPlayerTick(PlayerTickEvent.Post event)
+    public void onServerTick(ServerTickEvent.Post event)
     {
-        if (event.getEntity() instanceof ServerPlayer player)
-        {
-            HearthstoneCasting.tick(player);
-        }
+        event.getServer().getPlayerList().getPlayers().forEach(HearthstoneCasting::tick);
     }
 
     @SubscribeEvent

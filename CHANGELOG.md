@@ -6,6 +6,7 @@
 
 ### NeoForge
 
+- [Sable] Fixed casting immediately canceling when standing on a stationary sublevel
 - Updated network protocol from v1 to v2
 
 ### Fabric

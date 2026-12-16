@@ -17,6 +17,7 @@ import net.minecraft.server.level.ServerLevel;
 public final class HearthstoneGameTests
 {
     private static final String BATCH = "hearthstonemod";
+    private static final String CASTING_BATCH = "hearthstonemod_casting";
     private static final List<GameTestResources> active = new ArrayList<>();
 
     @GameTestGenerator
@@ -61,7 +62,18 @@ public final class HearthstoneGameTests
 
     private static TestFunction test(String name, Scenario scenario, int timeout)
     {
-        return new TestFunction(BATCH, name, "hearthstonemod_tests:empty", timeout, 0, true, helper ->
+        return test(BATCH, name, scenario, timeout);
+    }
+
+    // Keep live casts separate from scenarios that clear all casts or replace the server config.
+    static TestFunction castingTest(String name, Scenario scenario)
+    {
+        return test(CASTING_BATCH, name, scenario, 20);
+    }
+
+    private static TestFunction test(String batch, String name, Scenario scenario, int timeout)
+    {
+        return new TestFunction(batch, name, "hearthstonemod_tests:empty", timeout, 0, true, helper ->
         {
             GameTestResources resources = new GameTestResources();
             active.add(resources);
@@ -97,6 +109,12 @@ public final class HearthstoneGameTests
     interface Scenario
     {
         void run(GameTestHelper helper, GameTestResources resources) throws IOException;
+    }
+
+    @AfterBatch(batch = CASTING_BATCH)
+    public void closeCastingResources(ServerLevel level)
+    {
+        closeRemainingResources(level);
     }
 
     @AfterBatch(batch = BATCH)

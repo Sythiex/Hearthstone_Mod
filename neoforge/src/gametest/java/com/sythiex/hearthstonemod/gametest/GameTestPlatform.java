@@ -50,6 +50,7 @@ public final class GameTestPlatform
     static void addTests(List<TestFunction> tests)
     {
         tests.add(HearthstoneGameTests.test("vetoedTravelPreservesAnchor", GameTestPlatform::vetoedTravelPreservesAnchor));
+        if (sableLoaded()) tests.add(HearthstoneGameTests.castingTest("stationaryDeckCasts", StationaryDeckGameTest::run));
     }
 
     private static void vetoedTravelPreservesAnchor(GameTestHelper helper, GameTestResources resources) throws IOException

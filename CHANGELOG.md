@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.2.0 - (unreleased)
+## 2.2.0 - 2026-12-16
 
 - Optional Sable integration requires Sable 2.0.4 or newer
 
